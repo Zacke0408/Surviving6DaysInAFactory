@@ -1,0 +1,46 @@
+# Unity – genereras om automatiskt när projektet öppnas
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Råa nedladdningar (originalljud, zip-filer) – behövs inte för att köra spelet
+/Nedladdat_original/
+/Assets/Nedladdat/
+/Assets/Nedladdat.meta
+
+# IDE-filer (Unity skapar dem igen)
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Byggen och kraschloggar
+*.apk
+*.aab
+*.unitypackage
+*.app
+crashlytics-build.properties
+sysinfo.txt
+
+# Operativsystem
+.DS_Store
+Thumbs.db
+desktop.ini
