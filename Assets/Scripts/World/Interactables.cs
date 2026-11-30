@@ -299,7 +299,7 @@ namespace S6D
                     AssetLib.Block(t, new Vector3(0, 0.1f, 0), Vector3.one * 0.2f, AssetLib.Solid(Color.gray), false);
                     break;
             }
-            AssetLib.ReplaceVisual(gameObject, "Item_" + type, type == ItemType.Rifle || type == ItemType.AK47 ? 0.25f : 0.2f);
+            AssetLib.ReplaceVisualFit(gameObject, "Item_" + type, t);
             glint = AssetLib.Ball(t, new Vector3(0, 0.3f, 0), 0.03f, AssetLib.Emissive(new Color(1f, 0.95f, 0.8f), 3f), "Glint").transform;
         }
 

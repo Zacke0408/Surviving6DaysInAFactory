@@ -120,6 +120,37 @@ Bra källor:
 | `Weapon_Fists`, `Weapon_Knife`, `Weapon_Pistol`, `Weapon_Rifle`, `Weapon_AK47` | vapen i handen (first person) |
 | `Item_Battery`, `Item_Food`, `Item_Healthkit`, `Item_PistolAmmo`, `Item_RifleAmmo`, `Item_Key`, `Item_Fuse`, `Item_RobotPart`, `Item_Pistol`, `Item_Rifle`, `Item_AK47`, `Item_Knife`, `Item_Flashlight`, `Item_Backpack` | föremål på marken |
 
+### Klart från Asset Store (30 november)
+
+De nedladdade paketen är uppackade i `Assets/AssetStore/`. Bara de filer som används finns med, och texturerna är högst 2K. Prefabsen i `Resources/Models` byggs av **Tools → S6D → Build Models From Asset Store**. Det verktyget:
+- gör om materialen till URP
+- ställer in figurerna som Humanoid
+- bygger Animator Controllers (`Assets/Animations/`)
+- vänder modellerna rätt
+
+Vill du byta en modell ändrar du tabellen överst i `Assets/Scripts/Editor/S6DModelBuilder.cs` och kör menyvalet igen.
+
+| Namn | Modell |
+|---|---|
+| `Stalker` | Monster Mutant 7, svartfärgad, egna animationer |
+| `ChainsawRobot` | Robot 1, rostfärgad, med Petrol Chainsaw i handen |
+| `Crawler` | Zombie Male AAB, grönaktig |
+| `Robot` | Cyber Soldier, rostfärgad |
+| `RobotFriend` | Sci-fi Drones, Scout Rockie |
+| `Bo` | Bubba the Handyman (hjälm och verktygsbälte) |
+| `Greta`, `Elsa` | npc casual set |
+| `Omar`, `Police` | Bodyguards |
+| `Paramedic` | Protective suit man |
+| Rekvisita och fordon | Locker, Metal Barrels, Dumpster, horror-paketets säng och bord med Radio, Metal Rack, Wooden Crates, Truck Levo, Police Interceptor, Ambulance |
+| Föremål | Survival Tools, Key and Lock, Ammo, AKM, Rusty Knife, ryggsäck från Bags, ficklampa |
+
+**Saknas fortfarande:**
+- `Car` (Nicks bil)
+- `Machine`, `MachineWithRobot`, `Conveyor`, `Workbench`
+- alla `Weapon_*` (vapen i handen)
+- `Item_Pistol`, `Item_Rifle`, `Item_Fuse`, `Item_RobotPart`
+- **animationer:** Dying/Death och Sitting från Mixamo. Utan dem ligger döda figurer i första bildrutan av *Getting Up*, och sittande figurer hukar.
+
 ---
 
 ## 4. Texturer – `Assets/Resources/Textures/` (gör det "så realistiskt som möjligt")

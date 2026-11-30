@@ -218,6 +218,31 @@ namespace S6D
             return TryModel(name, root.transform, height) != null;
         }
 
+        /// <summary>
+        /// Like ReplaceVisual, but the model gets the same longest side as the placeholder boxes and sits where they were.
+        /// Good for flat or long things (a knife, a rifle, a key) that would become huge if scaled by height.
+        /// </summary>
+        public static bool ReplaceVisualFit(GameObject root, string name, Transform parent = null)
+        {
+            if (root == null || Resources.Load<GameObject>("Models/" + name) == null) return false;
+            var old = root.GetComponentsInChildren<Renderer>();
+            if (old.Length == 0) return false;
+            var pb = old[0].bounds;
+            foreach (var r in old) { pb.Encapsulate(r.bounds); r.enabled = false; }
+            var go = TryModel(name, parent != null ? parent : root.transform, 0f);
+            if (go == null) return false;
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return true;
+            var mb = rs[0].bounds;
+            foreach (var r in rs) mb.Encapsulate(r.bounds);
+            float want = Mathf.Max(pb.size.x, pb.size.y, pb.size.z), have = Mathf.Max(mb.size.x, mb.size.y, mb.size.z);
+            if (have > 1e-5f) go.transform.localScale *= want / have;
+            mb = rs[0].bounds;
+            foreach (var r in rs) mb.Encapsulate(r.bounds);
+            go.transform.position += new Vector3(pb.center.x - mb.center.x, pb.min.y - mb.min.y, pb.center.z - mb.center.z);
+            return true;
+        }
+
         // ------------------------------------------------------------ meshes
 
         /// <summary>Box mesh whose UVs are in world units (1 UV = tile metres) so textures never stretch.</summary>

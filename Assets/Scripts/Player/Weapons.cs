@@ -323,7 +323,12 @@ namespace S6D
             AssetLib.Block(model, new Vector3(0, -0.02f, -0.06f), new Vector3(0.09f, 0.09f, 0.12f), AssetLib.Surface("Skin", new Color(0.85f, 0.68f, 0.56f)), false);
             AssetLib.Block(model, new Vector3(0, -0.04f, -0.2f), new Vector3(0.1f, 0.1f, 0.22f), AssetLib.Surface("Cloth", new Color(0.55f, 0.15f, 0.12f)), false);
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            AssetLib.TryModel("Flashlight", model, 0f);
+            var fl = AssetLib.TryModel("Flashlight", model, 0f);
+            if (fl != null)
+            {
+                body.SetActive(false); // the real flashlight replaces the black cylinder, the hand stays
+                foreach (var r in fl.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
         }
 
         public void SetOn(bool on)

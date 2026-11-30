@@ -37,7 +37,7 @@ namespace S6D.EditorTools
         static readonly string[] CrawlIdleWords = { "crawl idle", "crawling idle", "crouch idle", "crouching idle", "crouch_idle", "crawl_idle" };
         static readonly string[] CrawlWords = { "crawl", "crouch walk", "crouched walk", "crouching walk", "crouch" };
         static readonly string[] AttackWords = { "attack", "stab", "punch", "swipe", "slash", "bite", "strike", "melee" };
-        static readonly string[] StunWords = { "stun", "dizzy", "stagger", "hurt", "hit reaction", "hitreaction", "react", "knock", "damage" };
+        static readonly string[] StunWords = { "stun", "dizzy", "stagger", "gethit", "get hit", "hurt", "hit reaction", "hitreaction", "react", "knock", "damage" };
         static readonly string[] GrabWords = { "strangling", "grab", "grapple", "choke", "strangle", "seize", "hold" };
         static readonly string[] DeadWords = { "death", "dying", "die", "dead" };
         static readonly string[] IdleExclude = { "crawl", "crouch", "to", "knife", "pistol", "rifle" };
@@ -47,20 +47,37 @@ namespace S6D.EditorTools
 
         class Found
         {
-            public AnimationClip idle, walk, run, crawlIdle, crawl, attack, stunned, grab, dead;
+            public AnimationClip idle, walk, run, crawlIdle, crawl, attack, stunned, grab, dead, sit, getUp;
         }
+
+        static readonly string[] SitWords = { "sitting idle", "sit idle", "sitting", "sit", "seated" };
+        static readonly string[] GetUpWords = { "getting up", "get up", "stand up", "standing up" };
 
         [MenuItem("Tools/Create Monster Animator")]
         public static void Create()
         {
-            // Looping clips must loop, otherwise the monster freezes after one cycle.
-            var f0 = Match(FindClips());
-            foreach (var c in new[] { f0.idle, f0.walk, f0.run, f0.crawlIdle, f0.crawl, f0.grab }) SetLoop(c, true);
-            SetLoop(f0.dead, false); // a death must stay down, not get up and die again
-            var f = Match(FindClips()); // re-read: changing loop settings can reimport the files
-
             string folder = TargetFolder();
             string path = AssetDatabase.GenerateUniqueAssetPath(folder + "/MonsterAnimator.controller");
+            var ctrl = Build(SelectedPaths(), path, out var f);
+            string assigned = AssignToSelection(ctrl);
+            Report(path, f, assigned);
+            Selection.activeObject = ctrl;
+            EditorGUIUtility.PingObject(ctrl);
+        }
+
+        /// <summary>Builds (or rebuilds) a controller at <paramref name="path"/> from the clips in the given assets/folders.</summary>
+        public static AnimatorController Build(IEnumerable<string> sources, string path) => Build(sources, path, out _);
+
+        static AnimatorController Build(IEnumerable<string> sources, string path, out Found f)
+        {
+            var src = sources.ToList();
+            // Looping clips must loop, otherwise the monster freezes after one cycle.
+            var f0 = Match(FindClips(src));
+            foreach (var c in new[] { f0.idle, f0.walk, f0.run, f0.crawlIdle, f0.crawl, f0.grab }) SetLoop(c, true);
+            SetLoop(f0.dead, false); // a death must stay down, not get up and die again
+            f = Match(FindClips(src)); // re-read: changing loop settings can reimport the files
+
+            if (AssetDatabase.LoadAssetAtPath<Object>(path) != null) AssetDatabase.DeleteAsset(path);
             var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
 
             ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
@@ -70,6 +87,7 @@ namespace S6D.EditorTools
             ctrl.AddParameter("Grab", AnimatorControllerParameterType.Bool);
             ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
             ctrl.AddParameter("Crawl", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Sit", AnimatorControllerParameterType.Bool);
 
             var sm = ctrl.layers[0].stateMachine;
             sm.entryPosition = new Vector3(40, 140, 0);
@@ -114,6 +132,12 @@ namespace S6D.EditorTools
             // ---- Dead: first and final. Everything else is blocked while Dead is true.
             var dead = sm.AddState("Dead", new Vector3(320, 480, 0));
             dead.motion = f.dead;
+            if (f.dead == null && f.getUp != null)
+            {
+                // no death clip: "Getting Up" starts lying on the floor - hold its first frame
+                dead.motion = f.getUp;
+                dead.speed = 0f;
+            }
             var toDead = sm.AddAnyStateTransition(dead);
             toDead.AddCondition(AnimatorConditionMode.If, 0f, "Dead");
             toDead.hasExitTime = false;
@@ -134,6 +158,24 @@ namespace S6D.EditorTools
             grabBack.hasExitTime = false;
             grabBack.duration = 0.2f;
 
+            // ---- Sit (slumped broken robots, survivors waiting): a sitting clip, or crouching as a stand-in
+            var sitClip = f.sit ?? f.crawlIdle;
+            if (sitClip != null)
+            {
+                var sit = sm.AddState("Sit", new Vector3(620, 480, 0));
+                sit.motion = sitClip;
+                var toSit = sm.AddAnyStateTransition(sit);
+                toSit.AddCondition(AnimatorConditionMode.If, 0f, "Sit");
+                toSit.AddCondition(AnimatorConditionMode.IfNot, 0f, "Dead");
+                toSit.hasExitTime = false;
+                toSit.duration = 0.2f;
+                toSit.canTransitionToSelf = false;
+                var sitBack = sit.AddTransition(move);
+                sitBack.AddCondition(AnimatorConditionMode.IfNot, 0f, "Sit");
+                sitBack.hasExitTime = false;
+                sitBack.duration = 0.3f;
+            }
+
             // ---- Stunned (before Attack so it wins if both fire in the same frame)
             var stunned = sm.AddState("Stunned", new Vector3(320, 320, 0));
             stunned.motion = f.stunned;
@@ -145,11 +187,7 @@ namespace S6D.EditorTools
             OneShot(sm, attack, move, "Attack");
 
             AssetDatabase.SaveAssets();
-
-            string assigned = AssignToSelection(ctrl);
-            Report(path, f, assigned);
-            Selection.activeObject = ctrl;
-            EditorGUIUtility.PingObject(ctrl);
+            return ctrl;
         }
 
         /// <summary>Any State → state on a trigger (not while dead); back to Locomotion when the clip has finished.</summary>
@@ -191,18 +229,21 @@ namespace S6D.EditorTools
                 stunned = Pick(clips, StunWords),
                 grab = Pick(clips, GrabWords, GrabExclude),
                 dead = Pick(clips, DeadWords),
+                sit = Pick(clips, SitWords, new[] { "to", "stand" }),
+                getUp = Pick(clips, GetUpWords),
             };
         }
 
         /// <summary>All animation clips in the selected assets/folders, keyed by "file name + clip name".</summary>
-        static List<(string key, AnimationClip clip)> FindClips()
+        static IEnumerable<string> SelectedPaths() =>
+            Selection.objects.Select(AssetDatabase.GetAssetPath).Where(p => !string.IsNullOrEmpty(p)).ToList();
+
+        static List<(string key, AnimationClip clip)> FindClips(IEnumerable<string> sources)
         {
             var result = new List<(string, AnimationClip)>();
             var paths = new HashSet<string>();
-            foreach (var o in Selection.objects)
+            foreach (var p in sources)
             {
-                string p = AssetDatabase.GetAssetPath(o);
-                if (string.IsNullOrEmpty(p)) continue;
                 if (AssetDatabase.IsValidFolder(p))
                 {
                     foreach (var g in AssetDatabase.FindAssets("t:AnimationClip", new[] { p })) paths.Add(AssetDatabase.GUIDToAssetPath(g));
