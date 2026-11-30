@@ -67,10 +67,18 @@ namespace S6D
             var mag = AssetLib.Block(ak, new Vector3(0, -0.09f, 0.12f), new Vector3(0.035f, 0.16f, 0.06f), dark, false);
             mag.transform.localRotation = Quaternion.Euler(-15f, 0, 0);
 
+            // real weapon models (Resources/Models/Weapon_X) replace the weapon boxes; the hand and sleeve stay
             foreach (var w in new[] { WeaponType.Fists, WeaponType.Knife, WeaponType.Pistol, WeaponType.Rifle, WeaponType.AK47 })
             {
+                var parts = new System.Collections.Generic.List<Renderer>();
+                foreach (var r in models[w].GetComponentsInChildren<Renderer>())
+                    if (r.sharedMaterial != skin && r.sharedMaterial != sleeve) parts.Add(r);
                 var ov = AssetLib.TryModel("Weapon_" + w, models[w], 0f);
-                if (ov != null) foreach (Transform c in models[w]) if (c.gameObject != ov) c.gameObject.SetActive(false);
+                if (ov == null) continue;
+                if (parts.Count == 0) { foreach (Transform c in models[w]) if (c.gameObject != ov) c.gameObject.SetActive(false); continue; }
+                if (AssetLib.LocalBounds(models[w], parts, out var target)) AssetLib.FitInto(ov, models[w], target, false);
+                foreach (var r in parts) r.gameObject.SetActive(false);
+                foreach (var r in ov.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
             var mg = new GameObject("Muzzle");

@@ -730,8 +730,25 @@ namespace S6D
             Box(new Vector3(0, 0.45f, 0), size, AssetLib.Surface("Metal", new Color(0.3f, 0.3f, 0.3f), 0.3f, 0.6f), true, cv, "Frame");
             Box(new Vector3(0, 0.91f, 0), new Vector3(size.x * 0.98f, 0.02f, size.z * 0.8f), AssetLib.Solid(new Color(0.08f, 0.08f, 0.08f), 0.2f), false, cv, "Belt");
             int h = Hash(x, r);
-            if (h % 3 == 0) Box(new Vector3(0, 1.1f, 0), new Vector3(0.5f, 0.35f, 0.5f), rust, false, cv, "RobotPartOnBelt").transform.localRotation = Quaternion.Euler(0, h % 90, 0);
-            AssetLib.ReplaceVisual(cv.gameObject, "Conveyor", 1.0f);
+            GameObject part = null;
+            if (h % 3 == 0) (part = Box(new Vector3(0, 1.1f, 0), new Vector3(0.5f, 0.35f, 0.5f), rust, false, cv, "RobotPartOnBelt")).transform.localRotation = Quaternion.Euler(0, h % 90, 0);
+            if (AssetLib.ReplaceVisual(cv.gameObject, "Conveyor", 0.95f))
+            {
+                // the belt model is stretched to run the whole cell, so neighbouring belts join up
+                var m = cv.Find("Conveyor_Model");
+                if (m != null && AssetLib.LocalBounds(cv, m.GetComponentsInChildren<Renderer>(), out var mb) && mb.size.z > 0.1f)
+                {
+                    m.localScale = Vector3.Scale(m.localScale, new Vector3(1f, 1f, C / mb.size.z));
+                    AssetLib.LocalBounds(cv, m.GetComponentsInChildren<Renderer>(), out mb);
+                    m.localPosition -= new Vector3(mb.center.x, 0, mb.center.z);
+                }
+                if (part != null)
+                {
+                    foreach (var pr in part.GetComponentsInChildren<Renderer>()) pr.enabled = true;
+                    part.transform.localPosition = new Vector3(0, 1.12f, 0);
+                    AssetLib.ReplaceVisualFit(part, "Item_RobotPart");
+                }
+            }
         }
 
         static void Truck(Vector3 b)

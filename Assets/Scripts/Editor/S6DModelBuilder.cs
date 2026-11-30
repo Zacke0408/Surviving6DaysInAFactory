@@ -34,6 +34,7 @@ namespace S6D.EditorTools
             public Vector3 pos, euler;  // extra parts: pos in units of the main model's size (1,0,0 = right beside it, 0,1,0 = on top)
             public string bone;         // attach to this bone (e.g. "RightHand") instead of the root
             public float size;          // longest side = size × the main model's height (bone) or longest side (others); 0 = keep
+            public bool lay;            // turn it so its longest side lies flat (tools on a table)
         }
 
         enum Pivot { Feet, Center }
@@ -47,7 +48,16 @@ namespace S6D.EditorTools
             public Color? tint;         // multiplies the base colour of every material (e.g. black Stalker)
             public string mat;          // material for every renderer of the main model (models that come without one)
             public Pivot pivot = Pivot.Feet;
+            public string[] keepBones;  // cut out only the triangles driven by these bones (a piece of a character)
             public List<Part> parts = new List<Part>();
+        }
+
+        static Entry Piece(this Entry e, params string[] bones) { e.keepBones = bones; return e; }
+
+        static Entry OnTop(this Entry e, string src, float x, float z, float size, float yaw = 0f)
+        {
+            e.parts.Add(new Part { src = src, pos = new Vector3(x, 1f, z), euler = new Vector3(0, yaw, 0), size = size, lay = true });
+            return e;
         }
 
         static Entry E(string name, string src, Anim anim = Anim.None, float yaw = 0f, float pitch = 0f, float roll = 0f)
@@ -126,6 +136,27 @@ namespace S6D.EditorTools
             E("Item_AK47", "DelthorGames/AKM/Prefabs/AKM.prefab"),
             E("Item_Knife", "Dnk_Dev/KitchenRustyKnife/P_KitchenRustyKnife.prefab"),
             E("Item_Backpack", "Assets/Bags - Props for Interior/Bags - Props for Interior/models/prefab/backpack_1.prefab"),
+            E("Item_Pistol", "Other/police_pistol.fbx", yaw: 90f).Tint(new Color(0.12f, 0.12f, 0.13f)),
+            E("Item_RobotPart", "Robot1F_Workshop_3D/Prefabs/Robot1.prefab").Piece("head", "neck").Tint(new Color(0.62f, 0.45f, 0.33f)),
+
+            // weapons in the hand: barrel/blade along +Z, centred - the game fits them to the placeholder size
+            E("Weapon_Knife", "Dnk_Dev/KitchenRustyKnife/P_KitchenRustyKnife.prefab", yaw: 90f).Centered(),
+            E("Weapon_AK47", "DelthorGames/AKM/Prefabs/AKM.prefab", yaw: 180f).Centered(),
+            E("Weapon_Pistol", "Other/police_pistol.fbx", yaw: 90f).Centered().Tint(new Color(0.12f, 0.12f, 0.13f)),
+
+            // a workbench: the old table with tools on it
+            E("Workbench", "Asset pack for horror game/Prefabs/Wooden table.prefab")
+                .OnTop("PretoriusLab/IndustrialProps/Prefabs/Crowbar.prefab", -0.25f, 0.1f, 0.32f, 20f)
+                .OnTop("PretoriusLab/IndustrialProps/Prefabs/Pickaxe.prefab", 0.2f, -0.15f, 0.3f, -70f)
+                .OnTop("PretoriusLab/IndustrialProps/Prefabs/PlasticCan.prefab", 0.38f, 0.2f, 0.12f)
+                .OnTop("Survival Tools/Prefabs/pills.prefab", -0.05f, -0.2f, 0.05f)
+                .OnTop("Survival Tools/Prefabs/walkie.prefab", 0.05f, 0.25f, 0.08f, 30f),
+
+            // the factory: production line machines from Unity Factory, dirtied down from showroom white
+            E("Machine", "UnityFactorySceneHDRP/Scene_Factory/Background/Prefabs/Line_07.prefab").Tint(new Color(0.5f, 0.47f, 0.42f)),
+            E("MachineWithRobot", "UnityFactorySceneHDRP/Scene_Factory/Background/Prefabs/Line_06.prefab").Tint(new Color(0.5f, 0.47f, 0.42f))
+                .With("UnityFactorySceneHDRP/Scene_Factory/Movable/Prefabs/Arm.prefab", new Vector3(0.95f, 0, 0.1f), new Vector3(0, -90, 0)),
+            E("Conveyor", "UnityFactorySceneHDRP/Scene_Factory/Background/Prefabs/Line_05.prefab").Tint(new Color(0.5f, 0.47f, 0.42f)),
         };
 
         // ------------------------------------------------------------------ menu
@@ -186,6 +217,14 @@ namespace S6D.EditorTools
                             else foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterials = Enumerable.Repeat(m, Mathf.Max(1, r.sharedMaterials.Length)).ToArray();
                         }
                         if (e.tint.HasValue) TintMaterials(go, e.name, e.tint.Value);
+                        if (e.keepBones != null)
+                        {
+                            var piece = CutPiece(go, e.name, e.keepBones, log);
+                            if (piece == null) return;
+                            Object.DestroyImmediate(go);
+                            main = go = piece;
+                            go.transform.SetParent(root.transform, false);
+                        }
                         // feet (or the middle) on the origin, centred left/right and front/back
                         var b0 = Bounds(go);
                         if (e.anim == Anim.None || e.pivot == Pivot.Center)
@@ -208,6 +247,11 @@ namespace S6D.EditorTools
                     {
                         go.transform.SetParent(root.transform, false);
                         go.transform.localRotation = Quaternion.Euler(p.euler);
+                        if (p.lay)
+                        {
+                            var lb = Bounds(go);
+                            if (lb.size.y > lb.size.x && lb.size.y > lb.size.z) go.transform.rotation = Quaternion.Euler(0, 0, 90) * go.transform.rotation;
+                        }
                         if (p.size > 0) Fit(go, p.size * Mathf.Max(mb.size.x, mb.size.y, mb.size.z));
                         var b = Bounds(go);
                         var target = new Vector3(mb.center.x + p.pos.x * mb.size.x, mb.min.y + p.pos.y * mb.size.y, mb.center.z + p.pos.z * mb.size.z);
@@ -272,6 +316,74 @@ namespace S6D.EditorTools
                     c is ParticleSystem || c is MonoBehaviour || c is Cloth || c is ReflectionProbe)
                     Object.DestroyImmediate(c);
             }
+        }
+
+        /// <summary>
+        /// A static mesh made of the triangles of a skinned model that mainly follow the given bones
+        /// (e.g. "head" of a robot = a loose robot part). Saved as Resources/Models/Meshes/&lt;name&gt;.asset.
+        /// </summary>
+        static GameObject CutPiece(GameObject model, string name, string[] bones, List<string> log)
+        {
+            var smr = model.GetComponentsInChildren<SkinnedMeshRenderer>(true).OrderByDescending(r => r.sharedMesh != null ? r.sharedMesh.vertexCount : 0).FirstOrDefault();
+            if (smr == null || smr.sharedMesh == null) { log.Add("!! " + name + ": no skinned mesh to cut"); return null; }
+            var src = smr.sharedMesh;
+            var keep = new HashSet<int>();
+            for (int i = 0; i < smr.bones.Length; i++)
+                if (smr.bones[i] != null && bones.Any(b => smr.bones[i].name.ToLowerInvariant() == b.ToLowerInvariant())) keep.Add(i);
+            var bw = src.boneWeights;
+            bool Mine(int v) => bw.Length > v && keep.Contains(bw[v].boneIndex0) && bw[v].weight0 >= 0.5f;
+            var verts = src.vertices; var nrm = src.normals; var uv = src.uv; var tan = src.tangents;
+            var map = new Dictionary<int, int>();
+            var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nu = new List<Vector2>(); var nt = new List<Vector4>();
+            var subs = new List<List<int>>();
+            for (int s = 0; s < src.subMeshCount; s++)
+            {
+                var tris = src.GetTriangles(s);
+                var outT = new List<int>();
+                for (int t = 0; t < tris.Length; t += 3)
+                {
+                    if (!(Mine(tris[t]) && Mine(tris[t + 1]) && Mine(tris[t + 2]))) continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = tris[t + k];
+                        if (!map.TryGetValue(v, out int ni))
+                        {
+                            ni = nv.Count; map[v] = ni;
+                            nv.Add(verts[v]);
+                            if (nrm.Length > v) nn.Add(nrm[v]);
+                            if (uv.Length > v) nu.Add(uv[v]);
+                            if (tan.Length > v) nt.Add(tan[v]);
+                        }
+                        outT.Add(ni);
+                    }
+                }
+                subs.Add(outT);
+            }
+            if (nv.Count == 0) { log.Add("!! " + name + ": no triangles on bones " + string.Join(",", bones)); return null; }
+            var mesh = new Mesh { name = name };
+            mesh.indexFormat = nv.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(nv);
+            if (nn.Count == nv.Count) mesh.SetNormals(nn);
+            if (nu.Count == nv.Count) mesh.SetUVs(0, nu);
+            if (nt.Count == nv.Count) mesh.SetTangents(nt);
+            mesh.subMeshCount = subs.Count;
+            for (int s = 0; s < subs.Count; s++) mesh.SetTriangles(subs[s], s);
+            mesh.RecalculateBounds();
+            if (nn.Count != nv.Count) mesh.RecalculateNormals();
+            string dir = OutDir + "/Meshes";
+            Directory.CreateDirectory(dir);
+            AssetDatabase.Refresh();
+            string p = dir + "/" + name + ".asset";
+            AssetDatabase.DeleteAsset(p);
+            AssetDatabase.CreateAsset(mesh, p);
+
+            var go = new GameObject(name + "_Piece");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
+            // the skinned mesh lives in the bind pose of its own transform - keep that orientation (+ scale)
+            go.transform.rotation = smr.transform.rotation;
+            go.transform.localScale = smr.transform.lossyScale;
+            return go;
         }
 
         static void Fit(GameObject go, float longest)
@@ -490,7 +602,8 @@ namespace S6D.EditorTools
                 var emis = T("_EmissionMap", "_EmissiveColorMap", "_Emission");
                 Color baseCol = C(Color.white, "_BaseColor", "_Color");
                 float mode = F(0, "_Mode");
-                bool hdrpMask = metal.t != null && tex.ContainsKey("_MaskMap") && !tex.ContainsKey("_MetallicGlossMap");
+                // HDRP's mask map has metal in R and smoothness in A - the same channels URP reads from its metallic map
+                bool hdrpMask = false;
 
                 m.shader = lit;
                 m.shaderKeywords = new string[0];

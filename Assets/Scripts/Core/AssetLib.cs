@@ -101,6 +101,12 @@ namespace S6D
             m.renderQueue = 2450;
             m.SetFloat("_Metallic", 0.6f);
             m.SetFloat("_Smoothness", 0.3f);
+            var n = Resources.Load<Texture2D>("Textures/" + texName + "_Normal");
+            if (n != null)
+            {
+                m.SetTexture("_BumpMap", n);
+                m.EnableKeyword("_NORMALMAP");
+            }
             mats[key] = m;
             return m;
         }
@@ -225,22 +231,48 @@ namespace S6D
         public static bool ReplaceVisualFit(GameObject root, string name, Transform parent = null)
         {
             if (root == null || Resources.Load<GameObject>("Models/" + name) == null) return false;
+            var space = parent != null ? parent : root.transform;
             var old = root.GetComponentsInChildren<Renderer>();
-            if (old.Length == 0) return false;
-            var pb = old[0].bounds;
-            foreach (var r in old) { pb.Encapsulate(r.bounds); r.enabled = false; }
-            var go = TryModel(name, parent != null ? parent : root.transform, 0f);
+            if (!LocalBounds(space, old, out var target)) return false;
+            foreach (var r in old) r.enabled = false;
+            var go = TryModel(name, space, 0f);
             if (go == null) return false;
-            var rs = go.GetComponentsInChildren<Renderer>();
-            if (rs.Length == 0) return true;
-            var mb = rs[0].bounds;
-            foreach (var r in rs) mb.Encapsulate(r.bounds);
-            float want = Mathf.Max(pb.size.x, pb.size.y, pb.size.z), have = Mathf.Max(mb.size.x, mb.size.y, mb.size.z);
-            if (have > 1e-5f) go.transform.localScale *= want / have;
-            mb = rs[0].bounds;
-            foreach (var r in rs) mb.Encapsulate(r.bounds);
-            go.transform.position += new Vector3(pb.center.x - mb.center.x, pb.min.y - mb.min.y, pb.center.z - mb.center.z);
+            FitInto(go, space, target, true);
             return true;
+        }
+
+        /// <summary>Bounds of the renderers' meshes in the local space of <paramref name="space"/> (exact, also when rotated).</summary>
+        public static bool LocalBounds(Transform space, IEnumerable<Renderer> renderers, out Bounds b)
+        {
+            b = default;
+            bool any = false;
+            foreach (var r in renderers)
+            {
+                Mesh m = r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null;
+                if (m == null) continue;
+                var mb = m.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var l = space.InverseTransformPoint(r.transform.TransformPoint(c));
+                    if (!any) { b = new Bounds(l, Vector3.zero); any = true; }
+                    else b.Encapsulate(l);
+                }
+            }
+            return any;
+        }
+
+        /// <summary>Scales a model (child of <paramref name="space"/>) so its longest side matches the target and moves it onto it.</summary>
+        public static void FitInto(GameObject model, Transform space, Bounds target, bool sitOnBottom)
+        {
+            var rs = model.GetComponentsInChildren<Renderer>();
+            if (!LocalBounds(space, rs, out var mb)) return;
+            float want = Mathf.Max(target.size.x, target.size.y, target.size.z), have = Mathf.Max(mb.size.x, mb.size.y, mb.size.z);
+            if (have > 1e-5f) model.transform.localScale *= want / have;
+            LocalBounds(space, rs, out mb);
+            var d = target.center - mb.center;
+            if (sitOnBottom) d.y = target.min.y - mb.min.y;
+            model.transform.position += space.TransformVector(d);
         }
 
         // ------------------------------------------------------------ meshes

@@ -21,6 +21,13 @@ namespace S6D.EditorTools
             ti.anisoLevel = 8;
             ti.wrapMode = UnityEngine.TextureWrapMode.Repeat;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            if (name == "ChainLink")
+            {
+                // see-through fence: keep the wire visible far away instead of fading into nothing
+                ti.alphaIsTransparency = true;
+                ti.mipMapsPreserveCoverage = true;
+                ti.alphaTestReferenceValue = 0.5f;
+            }
             ti.userData = "s6d-tex";
         }
     }
